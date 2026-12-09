@@ -1,1 +1,54 @@
+-- IPL Database Management System · file 1 of 12 · 00_create_database_and_staging.sql
+-- Run the files in numerical order (the GitHub workflow does this automatically).
 
+/* =============================================================================
+   PART 1 : DATABASE + STAGING TABLES
+   Staging = an exact copy of the CSV, every column as text, so loading never
+   fails on bad values. Cleaning happens later in SQL.
+   ============================================================================= */
+DROP DATABASE IF EXISTS ipl_db;
+CREATE DATABASE ipl_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE ipl_db;
+
+CREATE TABLE stg_matches (
+    id              VARCHAR(20),
+    season          VARCHAR(20),
+    city            VARCHAR(100),
+    match_date      VARCHAR(20),
+    match_type      VARCHAR(50),
+    player_of_match VARCHAR(100),
+    venue           VARCHAR(200),
+    team1           VARCHAR(100),
+    team2           VARCHAR(100),
+    toss_winner     VARCHAR(100),
+    toss_decision   VARCHAR(20),
+    winner          VARCHAR(100),
+    result          VARCHAR(30),
+    result_margin   VARCHAR(20),
+    target_runs     VARCHAR(20),
+    target_overs    VARCHAR(20),
+    super_over      VARCHAR(5),
+    method          VARCHAR(20),
+    umpire1         VARCHAR(100),
+    umpire2         VARCHAR(100)
+);
+
+CREATE TABLE stg_deliveries (
+    match_id         VARCHAR(20),
+    inning           VARCHAR(5),
+    batting_team     VARCHAR(100),
+    bowling_team     VARCHAR(100),
+    over_no          VARCHAR(5),      -- "over" in the CSV (OVER is a reserved word)
+    ball_no          VARCHAR(5),
+    batter           VARCHAR(100),
+    bowler           VARCHAR(100),
+    non_striker      VARCHAR(100),
+    batsman_runs     VARCHAR(5),
+    extra_runs       VARCHAR(5),
+    total_runs       VARCHAR(5),
+    extras_type      VARCHAR(20),
+    is_wicket        VARCHAR(5),
+    player_dismissed VARCHAR(100),
+    dismissal_kind   VARCHAR(50),
+    fielder          VARCHAR(150)
+);
