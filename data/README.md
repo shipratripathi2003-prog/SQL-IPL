@@ -133,3 +133,109 @@ MySQL **8.0.18 or newer** (window functions, CTEs, enforced `CHECK` constraints 
 ## Credits
 
 Data: Kaggle “IPL Complete Dataset (2008–2024)” by patrickb1912, built from [Cricsheet](https://cricsheet.org/) ball-by-ball data. Used for education.
+kaggle.json
+.DS_Store
+results/name: Run IPL DBMS SQL
+
+# Runs on every push, and on demand from the Actions tab ("Run workflow").
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  run-sql:
+    runs-on: ubuntu-latest
+
+    # A fresh MySQL 8.0 server just for this run
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+
+    env:
+      MYSQL_PWD: root   # lets the mysql client log in without a password prompt or warning
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Get the dataset (from the repo, or from Kaggle)
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          if [ -f data/matches.csv ] && [ -f data/deliveries.csv ]; then
+            echo "Using matches.csv and deliveries.csv committed in data/"
+          else
+            if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then
+              echo "::error::No data found. Either commit data/matches.csv and data/deliveries.csv, or add KAGGLE_USERNAME and KAGGLE_KEY as repository secrets (see data/README.md)."
+              exit 1
+            fi
+            pip install --quiet kaggle
+            kaggle datasets download -d patrickb1912/ipl-complete-dataset-20082020 -p /tmp/ipl --unzip
+            ls -l /tmp/ipl
+            cp "$(ls /tmp/ipl/*atch*.csv | head -n 1)" data/matches.csv
+            cp "$(ls /tmp/ipl/*eliver*.csv | head -n 1)" data/deliveries.csv
+          fi
+          wc -l data/matches.csv data/deliveries.csv
+
+      - name: Allow loading local CSV files
+        run: |
+          mysql -h 127.0.0.1 -uroot -e "SET GLOBAL local_infile = 1; SET GLOBAL log_bin_trust_function_creators = 1; SELECT VERSION();"
+
+      - name: Run the SQL files in order
+        run: |
+          set -e
+          mkdir -p results
+          for f in sql/*.sql; do
+            name=$(basename "$f" .sql)
+            echo "::group::$name"
+            mysql -h 127.0.0.1 -uroot --local-infile=1 --table < "$f" | tee "results/$name.txt"
+            echo "::endgroup::"
+          done
+          echo "All 12 SQL files ran successfully."
+
+      - name: Save the query results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipl-dbms-results
+          path: results/
+          # Data
+
+This project uses the **IPL Complete Dataset (2008–2024)** from Kaggle:
+
+**https://www.kaggle.com/datasets/patrickb1912/ipl-complete-dataset-20082020**
+
+The dataset page holds both files this project needs:
+
+| File | Rows | Columns | One row per |
+| --- | --- | --- | --- |
+| `matches.csv` | about 1,095 | 20 | match |
+| `deliveries.csv` | about 260,920 | 17 | ball bowled |
+
+The original ball-by-ball data comes from [Cricsheet](https://cricsheet.org/).
+
+## Option A — commit the files (simplest)
+
+1. Open the Kaggle link above, sign in and click **Download**.
+2. Unzip it and copy the two files into this `data/` folder, named exactly `matches.csv` and `deliveries.csv`.
+3. Commit and push. Both files are well under GitHub's 100 MB file limit.
+
+## Option B — let GitHub download them
+
+1. On Kaggle, go to **Settings › API › Create New Token**. This downloads `kaggle.json` with your username and key.
+2. In your GitHub repository, go to **Settings › Secrets and variables › Actions › New repository secret** and add:
+   - `KAGGLE_USERNAME` — the username from `kaggle.json`
+   - `KAGGLE_KEY` — the key from `kaggle.json`
+3. Push, or run the workflow from the **Actions** tab. It downloads the dataset before running the SQL.
+
+Never commit `kaggle.json` itself: it is a password.
